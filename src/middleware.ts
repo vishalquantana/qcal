@@ -29,8 +29,7 @@ export function middleware(request: NextRequest) {
 
   // Session exists — allow the request.
   // Onboarding check (whether the user has a timezone set) is handled
-  // server-side in page components because Edge middleware cannot access
-  // the database or Firebase Admin SDK for session verification.
+  // server-side in page components via getCurrentUser().
   return NextResponse.next();
 }
 

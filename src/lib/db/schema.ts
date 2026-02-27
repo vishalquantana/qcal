@@ -10,7 +10,7 @@ export const users = sqliteTable("users", {
     .$defaultFn(() => crypto.randomUUID()),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  firebaseUid: text("firebase_uid").notNull().unique(),
+  googleId: text("google_id").notNull().unique(),
   timezone: text("timezone"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()

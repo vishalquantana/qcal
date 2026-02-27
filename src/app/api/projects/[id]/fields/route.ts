@@ -1,8 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and, asc } from "drizzle-orm";
+import { z } from "zod/v4";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projects, bookingFormFields, projectMembers } from "@/lib/db/schema";
+
+const fieldSchema = z.object({
+  label: z.string().min(1, "Label is required").max(100, "Label must be 100 characters or fewer"),
+  type: z.enum(["text", "email", "phone", "textarea"]),
+  required: z.union([z.boolean(), z.number()]).optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+const updateFieldsSchema = z.array(fieldSchema).max(20, "Maximum 20 custom fields allowed");
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -11,8 +21,6 @@ const IMPLICIT_FIELDS = [
   { id: "__name", label: "Name", type: "text" as const, required: 1, sortOrder: -2 },
   { id: "__email", label: "Email", type: "email" as const, required: 1, sortOrder: -1 },
 ];
-
-const VALID_TYPES = ["text", "email", "phone", "textarea"] as const;
 
 // ---------------------------------------------------------------------------
 // GET /api/projects/[id]/fields — return form fields for the project
@@ -90,39 +98,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json();
-
-    // Validate that body is an array
-    if (!Array.isArray(body)) {
+    const parsed = updateFieldsSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Request body must be an array of fields" },
+        { error: parsed.error.issues[0].message },
         { status: 400 },
       );
-    }
-
-    // Validate each field
-    for (let i = 0; i < body.length; i++) {
-      const field = body[i];
-
-      if (!field.label || typeof field.label !== "string" || !field.label.trim()) {
-        return NextResponse.json(
-          { error: `Field at index ${i}: label is required` },
-          { status: 400 },
-        );
-      }
-
-      if (!VALID_TYPES.includes(field.type)) {
-        return NextResponse.json(
-          { error: `Field at index ${i}: type must be one of: ${VALID_TYPES.join(", ")}` },
-          { status: 400 },
-        );
-      }
-
-      if (field.sortOrder !== undefined && typeof field.sortOrder !== "number") {
-        return NextResponse.json(
-          { error: `Field at index ${i}: sortOrder must be a number` },
-          { status: 400 },
-        );
-      }
     }
 
     // Delete all existing custom fields for this project
@@ -132,12 +113,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     // Insert the new fields
     const newFields = [];
-    if (body.length > 0) {
-      const toInsert = body.map(
-        (field: { label: string; type: string; required?: boolean | number; sortOrder?: number }, idx: number) => ({
+    if (parsed.data.length > 0) {
+      const toInsert = parsed.data.map(
+        (field, idx) => ({
           projectId: id,
           label: field.label.trim(),
-          type: field.type as "text" | "email" | "phone" | "textarea",
+          type: field.type,
           required: field.required ? 1 : 0,
           sortOrder: field.sortOrder ?? idx,
         }),

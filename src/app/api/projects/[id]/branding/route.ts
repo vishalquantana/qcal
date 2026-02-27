@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq, and } from "drizzle-orm";
+import { z } from "zod/v4";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { projects, projectBranding, projectMembers } from "@/lib/db/schema";
+
+const updateBrandingSchema = z.object({
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Must be a valid hex color").optional(),
+  customText: z.string().max(500, "Custom text must be 500 characters or fewer").nullable().optional(),
+  logoUrl: z.string().url("Must be a valid URL").max(2048).nullable().optional(),
+  bannerUrl: z.string().url("Must be a valid URL").max(2048).nullable().optional(),
+});
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -88,55 +96,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json();
-    const { primaryColor, customText, logoUrl, bannerUrl } = body as {
-      primaryColor?: string;
-      customText?: string;
-      logoUrl?: string | null;
-      bannerUrl?: string | null;
-    };
-
-    // Validate primaryColor if provided (hex color)
-    if (primaryColor !== undefined) {
-      if (
-        typeof primaryColor !== "string" ||
-        !/^#[0-9a-fA-F]{6}$/.test(primaryColor)
-      ) {
-        return NextResponse.json(
-          { error: "Primary color must be a valid hex color (e.g. #2563eb)" },
-          { status: 400 },
-        );
-      }
+    const parsed = updateBrandingSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0].message },
+        { status: 400 },
+      );
     }
-
-    // Validate customText if provided
-    if (customText !== undefined && customText !== null) {
-      if (typeof customText !== "string") {
-        return NextResponse.json(
-          { error: "Custom text must be a string" },
-          { status: 400 },
-        );
-      }
-    }
-
-    // Validate logoUrl if provided
-    if (logoUrl !== undefined && logoUrl !== null) {
-      if (typeof logoUrl !== "string") {
-        return NextResponse.json(
-          { error: "Logo URL must be a string" },
-          { status: 400 },
-        );
-      }
-    }
-
-    // Validate bannerUrl if provided
-    if (bannerUrl !== undefined && bannerUrl !== null) {
-      if (typeof bannerUrl !== "string") {
-        return NextResponse.json(
-          { error: "Banner URL must be a string" },
-          { status: 400 },
-        );
-      }
-    }
+    const { primaryColor, customText, logoUrl, bannerUrl } = parsed.data;
 
     // Build the updates object
     const updates: Record<string, unknown> = {};

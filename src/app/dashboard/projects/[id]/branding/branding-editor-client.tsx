@@ -15,15 +15,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { uploadFile } from "@/lib/storage";
-
-interface ProjectBranding {
-  projectId: string;
-  primaryColor: string;
-  logoUrl: string | null;
-  bannerUrl: string | null;
-  customText: string | null;
-}
+import type { ProjectBranding } from "@/lib/types";
 
 interface BrandingEditorClientProps {
   projectId: string;
@@ -86,10 +78,15 @@ export function BrandingEditorClient({
         const localPreview = URL.createObjectURL(file);
         setLogoPreview(localPreview);
 
-        // Upload to Firebase Storage
+        // Upload via server API
         const ext = file.name.split(".").pop() || "png";
         const path = `projects/${projectId}/logo-${Date.now()}.${ext}`;
-        const url = await uploadFile(file, path);
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("path", path);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        if (!res.ok) throw new Error("Upload failed");
+        const { url } = await res.json();
 
         setLogoUrl(url);
         setLogoPreview(url);
@@ -129,7 +126,12 @@ export function BrandingEditorClient({
 
         const ext = file.name.split(".").pop() || "png";
         const path = `projects/${projectId}/banner-${Date.now()}.${ext}`;
-        const url = await uploadFile(file, path);
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("path", path);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        if (!res.ok) throw new Error("Upload failed");
+        const { url } = await res.json();
 
         setBannerUrl(url);
         setBannerPreview(url);
@@ -320,6 +322,7 @@ export function BrandingEditorClient({
                     <button
                       type="button"
                       onClick={handleRemoveLogo}
+                      aria-label="Remove logo"
                       className="absolute -right-2 -top-2 rounded-full bg-red-500 p-1 text-white shadow hover:bg-red-600"
                     >
                       <X className="size-3" />
@@ -377,6 +380,7 @@ export function BrandingEditorClient({
                     <button
                       type="button"
                       onClick={handleRemoveBanner}
+                      aria-label="Remove banner"
                       className="absolute right-2 top-2 rounded-full bg-red-500 p-1 text-white shadow hover:bg-red-600"
                     >
                       <X className="size-3" />

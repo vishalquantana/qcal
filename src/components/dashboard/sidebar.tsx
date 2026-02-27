@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, Users, Settings } from "lucide-react";
+import { LayoutGrid, Calendar, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -12,9 +12,9 @@ const navItems = [
     icon: LayoutGrid,
   },
   {
-    label: "Accounts",
-    href: "/dashboard/accounts",
-    icon: Users,
+    label: "Bookings",
+    href: "/dashboard/bookings",
+    icon: Calendar,
   },
   {
     label: "Settings",

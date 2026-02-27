@@ -277,6 +277,7 @@ export function FormFieldsEditorClient({
                           className="size-6 p-0"
                           onClick={() => handleMoveUp(index)}
                           disabled={index === 0}
+                          aria-label="Move field up"
                         >
                           <ChevronUp className="size-3" />
                         </Button>
@@ -286,6 +287,7 @@ export function FormFieldsEditorClient({
                           className="size-6 p-0"
                           onClick={() => handleMoveDown(index)}
                           disabled={index === customFields.length - 1}
+                          aria-label="Move field down"
                         >
                           <ChevronDown className="size-3" />
                         </Button>
@@ -360,6 +362,7 @@ export function FormFieldsEditorClient({
                             size="sm"
                             className="ml-auto size-9 p-0 text-red-500 hover:text-red-600"
                             onClick={() => handleRemoveField(index)}
+                            aria-label="Remove field"
                           >
                             <Trash2 className="size-4" />
                           </Button>

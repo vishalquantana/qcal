@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and, count } from "drizzle-orm";
+import { eq, and, count, sql } from "drizzle-orm";
+import { z } from "zod/v4";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import {
@@ -9,6 +10,16 @@ import {
   googleAccounts,
 } from "@/lib/db/schema";
 
+const createProjectSchema = z.object({
+  name: z.string().min(1, "Name is required").max(100, "Name must be 100 characters or fewer"),
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must be URL-friendly (lowercase letters, numbers, and hyphens only)").max(60),
+  durations: z.array(z.number().int().positive()).min(1, "At least one duration is required").default([30]),
+  timezone: z.string().min(1, "Timezone is required").max(100),
+  availabilityWindow: z.number().int().min(1).default(14),
+  bufferMinutes: z.number().int().min(0).default(0),
+  googleAccountId: z.string().optional(),
+});
+
 export async function GET() {
   try {
     const user = await getCurrentUser();
@@ -16,31 +27,23 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get projects where user is a member
+    // Get projects where user is a member, with member counts in a single query
     const memberships = await db
       .select({
         project: projects,
         role: projectMembers.role,
+        memberCount: sql<number>`(SELECT COUNT(*) FROM project_members pm2 WHERE pm2.project_id = ${projects.id})`.as("member_count"),
       })
       .from(projectMembers)
       .innerJoin(projects, eq(projectMembers.projectId, projects.id))
       .where(eq(projectMembers.userId, user.id));
 
-    // Get member count for each project
-    const projectsWithCounts = await Promise.all(
-      memberships.map(async (m) => {
-        const [result] = await db
-          .select({ memberCount: count() })
-          .from(projectMembers)
-          .where(eq(projectMembers.projectId, m.project.id));
-        return {
-          ...m.project,
-          durations: JSON.parse(m.project.durations),
-          role: m.role,
-          memberCount: result.memberCount,
-        };
-      })
-    );
+    const projectsWithCounts = memberships.map((m) => ({
+      ...m.project,
+      durations: JSON.parse(m.project.durations),
+      role: m.role,
+      memberCount: m.memberCount,
+    }));
 
     return NextResponse.json(projectsWithCounts);
   } catch (error) {
@@ -60,57 +63,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const {
-      name,
-      slug,
-      durations = [30],
-      timezone,
-      availabilityWindow = 14,
-      bufferMinutes = 0,
-      googleAccountId,
-    } = body as {
-      name?: string;
-      slug?: string;
-      durations?: number[];
-      timezone?: string;
-      availabilityWindow?: number;
-      bufferMinutes?: number;
-      googleAccountId?: string;
-    };
-
-    // Validate required fields
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
+    const parsed = createProjectSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Name is required" },
+        { error: parsed.error.issues[0].message },
         { status: 400 }
       );
     }
-
-    if (!slug || typeof slug !== "string") {
-      return NextResponse.json(
-        { error: "Slug is required" },
-        { status: 400 }
-      );
-    }
-
-    // Validate slug format (URL-friendly)
-    const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-    if (!slugRegex.test(slug)) {
-      return NextResponse.json(
-        {
-          error:
-            "Slug must be URL-friendly (lowercase letters, numbers, and hyphens only)",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (!timezone || typeof timezone !== "string") {
-      return NextResponse.json(
-        { error: "Timezone is required" },
-        { status: 400 }
-      );
-    }
+    const { name, slug, durations, timezone, availabilityWindow, bufferMinutes, googleAccountId } = parsed.data;
 
     // Validate timezone
     try {
@@ -118,34 +78,6 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json(
         { error: "Invalid timezone identifier" },
-        { status: 400 }
-      );
-    }
-
-    if (!Array.isArray(durations) || durations.length === 0) {
-      return NextResponse.json(
-        { error: "At least one duration is required" },
-        { status: 400 }
-      );
-    }
-
-    if (!durations.every((d) => typeof d === "number" && d > 0)) {
-      return NextResponse.json(
-        { error: "Durations must be positive numbers" },
-        { status: 400 }
-      );
-    }
-
-    if (typeof availabilityWindow !== "number" || availabilityWindow < 1) {
-      return NextResponse.json(
-        { error: "Availability window must be a positive number" },
-        { status: 400 }
-      );
-    }
-
-    if (typeof bufferMinutes !== "number" || bufferMinutes < 0) {
-      return NextResponse.json(
-        { error: "Buffer minutes must be a non-negative number" },
         { status: 400 }
       );
     }

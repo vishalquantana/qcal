@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 
 import { exchangeCodeForTokens, getGoogleUserInfo } from "@/lib/auth/google";
+import { createSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { users, googleAccounts } from "@/lib/db/schema";
 import { encrypt } from "@/lib/crypto";
-import { adminAuth } from "@/lib/firebase/admin";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -35,7 +35,6 @@ export async function GET(request: NextRequest) {
 
     let userId: string;
     let isNewUser = false;
-    let firebaseUid: string;
 
     const encryptedAccessToken = encrypt(tokens.access_token);
     const encryptedRefreshToken = encrypt(tokens.refresh_token ?? "");
@@ -44,7 +43,6 @@ export async function GET(request: NextRequest) {
     if (existingUser) {
       // Existing user — update google account tokens
       userId = existingUser.id;
-      firebaseUid = existingUser.firebaseUid;
 
       const [existingAccount] = await db
         .select()
@@ -74,24 +72,12 @@ export async function GET(request: NextRequest) {
       // New user — create user + google account records
       isNewUser = true;
 
-      // Create Firebase user (or get existing one by email)
-      try {
-        const fbUser = await adminAuth.getUserByEmail(googleUser.email);
-        firebaseUid = fbUser.uid;
-      } catch {
-        const fbUser = await adminAuth.createUser({
-          email: googleUser.email,
-          displayName: googleUser.name,
-        });
-        firebaseUid = fbUser.uid;
-      }
-
       const [newUser] = await db
         .insert(users)
         .values({
           name: googleUser.name,
           email: googleUser.email,
-          firebaseUid,
+          googleId: googleUser.id,
         })
         .returning();
 
@@ -106,17 +92,14 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 4. Create Firebase custom token for the user
-    const customToken = await adminAuth.createCustomToken(firebaseUid);
+    // 4. Create session
+    await createSession(userId);
 
-    // 5. Redirect to client-side auth completion page (Option A)
+    // 5. Redirect to dashboard or onboarding
     const redirectPath = isNewUser ? "/onboarding" : "/dashboard";
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    const completeUrl = new URL("/auth/complete", appUrl);
-    completeUrl.searchParams.set("token", customToken);
-    completeUrl.searchParams.set("redirect", redirectPath);
 
-    return NextResponse.redirect(completeUrl.toString());
+    return NextResponse.redirect(new URL(redirectPath, appUrl).toString());
   } catch (error) {
     console.error("OAuth callback error:", error);
     return NextResponse.json(

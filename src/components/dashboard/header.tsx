@@ -46,7 +46,7 @@ export function Header({ user }: HeaderProps) {
     <header className="flex h-14 items-center justify-end border-b px-6">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900">
+          <button aria-label="Account menu" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900">
             <Avatar size="sm">
               {user.photoUrl && (
                 <AvatarImage src={user.photoUrl} alt={user.name} />

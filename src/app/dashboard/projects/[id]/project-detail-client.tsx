@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   Copy,
   Check,
@@ -14,7 +15,11 @@ import {
   ArrowLeft,
   Trash2,
   Palette,
+  Plus,
+  Loader2,
+  Mail,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -30,14 +35,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-
-interface ProjectBranding {
-  projectId: string;
-  primaryColor: string;
-  logoUrl: string | null;
-  bannerUrl: string | null;
-  customText: string | null;
-}
+import type { ProjectBranding } from "@/lib/types";
 
 interface Project {
   id: string;
@@ -93,12 +91,12 @@ export function ProjectDetailClient({
         router.push("/dashboard");
       } else {
         const data = await res.json();
-        alert(data.error || "Failed to delete project");
+        toast.error(data.error || "Failed to delete project");
         setIsDeleting(false);
         setShowDeleteConfirm(false);
       }
     } catch {
-      alert("An unexpected error occurred");
+      toast.error("An unexpected error occurred");
       setIsDeleting(false);
       setShowDeleteConfirm(false);
     }
@@ -329,7 +327,7 @@ export function ProjectDetailClient({
           </Card>
         </TabsContent>
 
-        {/* Form Tab (placeholder) */}
+        {/* Form Tab */}
         <TabsContent value="form">
           <Card>
             <CardHeader>
@@ -339,37 +337,176 @@ export function ProjectDetailClient({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-muted-foreground text-sm">
-                Form field configuration will be available soon. You will be able
-                to add custom fields like name, email, phone, and text areas.
-              </p>
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/dashboard/projects/${project.id}/form`}>
+                  {isOwner ? "Edit Form Fields" : "View Form Fields"}
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Members Tab (placeholder) */}
+        {/* Members Tab */}
         <TabsContent value="members">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Team Members</CardTitle>
-              <CardDescription>
-                Manage who has access to this project
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground text-sm">
-                Team member management will be available soon. You will be able
-                to invite members and manage their roles.
-              </p>
-              <div className="mt-4">
-                <Badge variant="secondary">
-                  {memberCount} {memberCount === 1 ? "member" : "members"}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
+          <MembersSection projectId={project.id} isOwner={isOwner} />
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function MembersSection({
+  projectId,
+  isOwner,
+}: {
+  projectId: string;
+  isOwner: boolean;
+}) {
+  const router = useRouter();
+  const [members, setMembers] = useState<
+    { id: string; role: string; userName: string; userEmail: string }[]
+  >([]);
+  const [pendingInvites, setPendingInvites] = useState<
+    { id: string; email: string; status: string }[]
+  >([]);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [isInviting, setIsInviting] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/projects/${projectId}/invites`)
+      .then((res) => res.json())
+      .then((data) => {
+        setMembers(data.members ?? []);
+        setPendingInvites(data.invites ?? []);
+      })
+      .catch(() => toast.error("Failed to load members"))
+      .finally(() => setLoading(false));
+  }, [projectId]);
+
+  const handleInvite = useCallback(async () => {
+    if (!inviteEmail.trim()) return;
+    setIsInviting(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/invites`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inviteEmail.trim() }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        toast.error(data.error || "Failed to send invite");
+        return;
+      }
+      toast.success(`Invite sent to ${inviteEmail}`);
+      setInviteEmail("");
+      router.refresh();
+      // Refresh member list
+      const refreshRes = await fetch(`/api/projects/${projectId}/invites`);
+      const refreshData = await refreshRes.json();
+      setMembers(refreshData.members ?? []);
+      setPendingInvites(refreshData.invites ?? []);
+    } catch {
+      toast.error("An unexpected error occurred");
+    } finally {
+      setIsInviting(false);
+    }
+  }, [inviteEmail, projectId, router]);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-12">
+          <Loader2 className="size-5 animate-spin text-zinc-400" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Team Members</CardTitle>
+          <CardDescription>
+            {members.length} {members.length === 1 ? "member" : "members"}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {members.map((m) => (
+            <div
+              key={m.id}
+              className="flex items-center justify-between rounded-md border px-4 py-3"
+            >
+              <div className="flex items-center gap-3">
+                <Users className="text-muted-foreground size-4" />
+                <div>
+                  <p className="text-sm font-medium">{m.userName}</p>
+                  <p className="text-xs text-zinc-500">{m.userEmail}</p>
+                </div>
+              </div>
+              <Badge variant={m.role === "owner" ? "default" : "secondary"}>
+                {m.role}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {pendingInvites.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Pending Invites</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {pendingInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="flex items-center gap-3 rounded-md border px-4 py-3"
+              >
+                <Mail className="text-muted-foreground size-4" />
+                <span className="text-sm">{inv.email}</span>
+                <Badge variant="outline">Pending</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {isOwner && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Invite a team member</CardTitle>
+            <CardDescription>
+              They will need a qcal account with the same email to accept
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2">
+              <Input
+                type="email"
+                placeholder="colleague@example.com"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleInvite()}
+                className="flex-1"
+              />
+              <Button
+                size="sm"
+                onClick={handleInvite}
+                disabled={isInviting || !inviteEmail.trim()}
+              >
+                {isInviting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Plus className="size-4" />
+                )}
+                Invite
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

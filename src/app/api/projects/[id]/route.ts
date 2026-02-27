@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
+import { z } from "zod/v4";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import {
@@ -11,6 +12,15 @@ import {
   bookings,
   invites,
 } from "@/lib/db/schema";
+
+const updateProjectSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(60).optional(),
+  durations: z.array(z.number().int().positive()).min(1).optional(),
+  timezone: z.string().min(1).max(100).optional(),
+  availabilityWindow: z.number().int().min(1).optional(),
+  bufferMinutes: z.number().int().min(0).optional(),
+});
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -112,45 +122,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json();
-    const { name, slug, durations, timezone, availabilityWindow, bufferMinutes } =
-      body as {
-        name?: string;
-        slug?: string;
-        durations?: number[];
-        timezone?: string;
-        availabilityWindow?: number;
-        bufferMinutes?: number;
-      };
+    const parsed = updateProjectSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0].message },
+        { status: 400 }
+      );
+    }
+    const { name, slug, durations, timezone, availabilityWindow, bufferMinutes } = parsed.data;
 
     const updates: Record<string, unknown> = {};
 
     if (name !== undefined) {
-      if (typeof name !== "string" || name.trim().length === 0) {
-        return NextResponse.json(
-          { error: "Name must be a non-empty string" },
-          { status: 400 }
-        );
-      }
       updates.name = name.trim();
     }
 
     if (slug !== undefined) {
-      if (typeof slug !== "string") {
-        return NextResponse.json(
-          { error: "Slug must be a string" },
-          { status: 400 }
-        );
-      }
-      const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-      if (!slugRegex.test(slug)) {
-        return NextResponse.json(
-          {
-            error:
-              "Slug must be URL-friendly (lowercase letters, numbers, and hyphens only)",
-          },
-          { status: 400 }
-        );
-      }
       // Check uniqueness if slug changed
       if (slug !== project.slug) {
         const [existing] = await db
@@ -169,28 +156,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (durations !== undefined) {
-      if (!Array.isArray(durations) || durations.length === 0) {
-        return NextResponse.json(
-          { error: "At least one duration is required" },
-          { status: 400 }
-        );
-      }
-      if (!durations.every((d) => typeof d === "number" && d > 0)) {
-        return NextResponse.json(
-          { error: "Durations must be positive numbers" },
-          { status: 400 }
-        );
-      }
       updates.durations = JSON.stringify(durations);
     }
 
     if (timezone !== undefined) {
-      if (typeof timezone !== "string") {
-        return NextResponse.json(
-          { error: "Timezone must be a string" },
-          { status: 400 }
-        );
-      }
       try {
         Intl.DateTimeFormat(undefined, { timeZone: timezone });
       } catch {
@@ -203,22 +172,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (availabilityWindow !== undefined) {
-      if (typeof availabilityWindow !== "number" || availabilityWindow < 1) {
-        return NextResponse.json(
-          { error: "Availability window must be a positive number" },
-          { status: 400 }
-        );
-      }
       updates.availabilityWindow = availabilityWindow;
     }
 
     if (bufferMinutes !== undefined) {
-      if (typeof bufferMinutes !== "number" || bufferMinutes < 0) {
-        return NextResponse.json(
-          { error: "Buffer minutes must be a non-negative number" },
-          { status: 400 }
-        );
-      }
       updates.bufferMinutes = bufferMinutes;
     }
 
@@ -283,17 +240,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .delete(bookingFormFields)
       .where(eq(bookingFormFields.projectId, id));
 
-    // 4. Delete working hours (need to get member IDs first)
-    const members = await db
-      .select({ id: projectMembers.id })
-      .from(projectMembers)
-      .where(eq(projectMembers.projectId, id));
-
-    for (const member of members) {
-      await db
-        .delete(projectWorkingHours)
-        .where(eq(projectWorkingHours.projectMemberId, member.id));
-    }
+    // 4. Delete working hours for all project members (single query via subquery)
+    await db.delete(projectWorkingHours).where(
+      sql`${projectWorkingHours.projectMemberId} IN (SELECT id FROM project_members WHERE project_id = ${id})`,
+    );
 
     // 5. Delete project members
     await db
