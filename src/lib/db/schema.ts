@@ -11,6 +11,7 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   firebaseUid: text("firebase_uid").notNull().unique(),
+  timezone: text("timezone"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$defaultFn(() => new Date()),
