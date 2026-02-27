@@ -13,6 +13,7 @@ import {
   Globe,
   ArrowLeft,
   Trash2,
+  Palette,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -290,7 +291,7 @@ export function ProjectDetailClient({
           </Card>
         </TabsContent>
 
-        {/* Branding Tab (placeholder) */}
+        {/* Branding Tab */}
         <TabsContent value="branding">
           <Card>
             <CardHeader>
@@ -299,22 +300,31 @@ export function ProjectDetailClient({
                 Customize the look and feel of your booking page
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground text-sm">
-                Branding customization will be available soon. You will be able
-                to set a primary color, upload a logo, and add custom text.
-              </p>
+            <CardContent className="space-y-4">
               {branding && (
-                <div className="mt-4 flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <div
-                    className="size-6 rounded border"
+                    className="size-8 rounded-lg border shadow-sm"
                     style={{ backgroundColor: branding.primaryColor }}
                   />
-                  <span className="text-sm">
-                    Current color: {branding.primaryColor}
-                  </span>
+                  <div>
+                    <p className="text-sm font-medium">
+                      Current color: {branding.primaryColor}
+                    </p>
+                    {branding.customText && (
+                      <p className="text-muted-foreground text-xs">
+                        {branding.customText}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/dashboard/projects/${project.id}/branding`}>
+                  <Palette className="size-4" />
+                  {isOwner ? "Edit Branding" : "View Branding"}
+                </Link>
+              </Button>
             </CardContent>
           </Card>
         </TabsContent>
