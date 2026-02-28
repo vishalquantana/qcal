@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { Plus, LayoutGrid } from "lucide-react";
+import { eq, and } from "drizzle-orm";
+import { Plus, LayoutGrid, Mail } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { projects, projectMembers } from "@/lib/db/schema";
+import { projects, projectMembers, invites, users } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardContent,
   CardHeader,
   CardTitle,
   CardDescription,
@@ -29,6 +30,21 @@ export default async function DashboardPage() {
     .from(projectMembers)
     .innerJoin(projects, eq(projectMembers.projectId, projects.id))
     .where(eq(projectMembers.userId, user.id));
+
+  // Fetch pending invites for this user
+  const pendingInvites = await db
+    .select({
+      id: invites.id,
+      token: invites.token,
+      projectName: projects.name,
+      inviterName: users.name,
+    })
+    .from(invites)
+    .innerJoin(projects, eq(invites.projectId, projects.id))
+    .innerJoin(users, eq(projects.ownerId, users.id))
+    .where(
+      and(eq(invites.email, user.email), eq(invites.status, "pending")),
+    );
 
   // For each project, get the member count
   const projectsWithCounts = await Promise.all(
@@ -56,6 +72,29 @@ export default async function DashboardPage() {
           </Link>
         </Button>
       </div>
+
+      {pendingInvites.length > 0 && (
+        <div className="mb-6 space-y-3">
+          {pendingInvites.map((invite) => (
+            <Card key={invite.id} className="border-blue-200 bg-blue-50 dark:border-blue-800 dark:bg-blue-950">
+              <CardContent className="flex items-center justify-between py-4">
+                <div className="flex items-center gap-3">
+                  <Mail className="size-5 text-blue-600 dark:text-blue-400" />
+                  <div>
+                    <p className="text-sm font-medium">
+                      <strong>{invite.inviterName}</strong> invited you to join{" "}
+                      <strong>{invite.projectName}</strong>
+                    </p>
+                  </div>
+                </div>
+                <Button size="sm" asChild>
+                  <Link href={`/invite/${invite.token}`}>View Invite</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {projectsWithCounts.length === 0 ? (
         <Card className="flex flex-col items-center justify-center py-16">

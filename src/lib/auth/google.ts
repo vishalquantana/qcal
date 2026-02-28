@@ -19,13 +19,17 @@ function getOAuth2Client() {
  * Build a Google OAuth2 consent URL.
  * Uses access_type=offline and prompt=consent to always receive a refresh token.
  */
-export function getGoogleAuthUrl(state?: string): string {
+export function getGoogleAuthUrl(options?: {
+  state?: string;
+  loginHint?: string;
+}): string {
   const client = getOAuth2Client();
   const url = client.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: SCOPES,
-    state: state ?? undefined,
+    state: options?.state ?? undefined,
+    login_hint: options?.loginHint ?? undefined,
   });
   return url;
 }

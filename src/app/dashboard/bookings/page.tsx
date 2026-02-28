@@ -1,4 +1,4 @@
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, inArray } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -28,8 +28,8 @@ export default async function BookingsPage() {
     );
   }
 
-  // Get all bookings for these projects with project info
-  const allBookings = await db
+  // Get all bookings for these projects in a single query
+  const bookingsData = await db
     .select({
       booking: bookings,
       projectName: projects.name,
@@ -37,30 +37,8 @@ export default async function BookingsPage() {
     })
     .from(bookings)
     .innerJoin(projects, eq(bookings.projectId, projects.id))
-    .where(
-      // Use SQL IN clause for multiple project IDs
-      eq(bookings.projectId, projectIds[0]), // Start with first
-    )
+    .where(inArray(bookings.projectId, projectIds))
     .orderBy(desc(bookings.startTime));
-
-  // Actually, let's do it properly for multiple projects
-  const bookingsData = [];
-  for (const pid of projectIds) {
-    const projectBookings = await db
-      .select({
-        booking: bookings,
-        projectName: projects.name,
-        projectSlug: projects.slug,
-      })
-      .from(bookings)
-      .innerJoin(projects, eq(bookings.projectId, projects.id))
-      .where(eq(bookings.projectId, pid))
-      .orderBy(desc(bookings.startTime));
-    bookingsData.push(...projectBookings);
-  }
-
-  // Sort all bookings by start time descending
-  bookingsData.sort((a, b) => b.booking.startTime - a.booking.startTime);
 
   return (
     <BookingsClient

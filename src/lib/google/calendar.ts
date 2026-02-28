@@ -99,6 +99,132 @@ export async function getFreeBusy(
 }
 
 /**
+ * List events from a specific calendar within a time range.
+ * Returns singleEvents=true so recurring events are expanded.
+ */
+export async function listCalendarEvents(
+  calendarClient: calendar_v3.Calendar,
+  calendarId: string,
+  timeMin: Date,
+  timeMax: Date,
+): Promise<calendar_v3.Schema$Event[]> {
+  const events: calendar_v3.Schema$Event[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    const res = await calendarClient.events.list({
+      calendarId,
+      timeMin: timeMin.toISOString(),
+      timeMax: timeMax.toISOString(),
+      singleEvents: true,
+      orderBy: "startTime",
+      maxResults: 250,
+      pageToken,
+    });
+
+    if (res.data.items) {
+      events.push(...res.data.items);
+    }
+    pageToken = res.data.nextPageToken ?? undefined;
+  } while (pageToken);
+
+  return events;
+}
+
+/**
+ * List all calendars (sub-calendars) for an account.
+ */
+export async function listCalendarsForAccount(
+  calendarClient: calendar_v3.Calendar,
+): Promise<calendar_v3.Schema$CalendarListEntry[]> {
+  const calendars: calendar_v3.Schema$CalendarListEntry[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    const res = await calendarClient.calendarList.list({
+      maxResults: 250,
+      pageToken,
+    });
+
+    if (res.data.items) {
+      calendars.push(...res.data.items);
+    }
+    pageToken = res.data.nextPageToken ?? undefined;
+  } while (pageToken);
+
+  return calendars;
+}
+
+/**
+ * Create a copy of an event on another calendar (for cross-calendar sync).
+ */
+export async function createSyncCopyEvent(
+  calendarClient: calendar_v3.Calendar,
+  calendarId: string,
+  sourceEvent: calendar_v3.Schema$Event,
+  sourceAccountId: string,
+): Promise<string | null> {
+  const res = await calendarClient.events.insert({
+    calendarId,
+    requestBody: {
+      summary: sourceEvent.summary,
+      description: sourceEvent.description,
+      location: sourceEvent.location,
+      start: sourceEvent.start,
+      end: sourceEvent.end,
+      extendedProperties: {
+        private: {
+          qcalSyncSource: sourceAccountId,
+        },
+      },
+    },
+  });
+  return res.data.id ?? null;
+}
+
+/**
+ * Update a synced copy event.
+ */
+export async function updateSyncCopyEvent(
+  calendarClient: calendar_v3.Calendar,
+  calendarId: string,
+  eventId: string,
+  sourceEvent: calendar_v3.Schema$Event,
+): Promise<void> {
+  await calendarClient.events.update({
+    calendarId,
+    eventId,
+    requestBody: {
+      summary: sourceEvent.summary,
+      description: sourceEvent.description,
+      location: sourceEvent.location,
+      start: sourceEvent.start,
+      end: sourceEvent.end,
+    },
+  });
+}
+
+/**
+ * Delete a synced copy event. Handles 410 Gone gracefully.
+ */
+export async function deleteSyncCopyEvent(
+  calendarClient: calendar_v3.Calendar,
+  calendarId: string,
+  eventId: string,
+): Promise<void> {
+  try {
+    await calendarClient.events.delete({ calendarId, eventId });
+  } catch (err: unknown) {
+    const status = (err as { code?: number }).code;
+    if (status === 410 || status === 404) {
+      // Already deleted
+      return;
+    }
+    throw err;
+  }
+}
+
+/**
  * Create a Google Calendar event for a booking.
  */
 export async function createCalendarEvent(

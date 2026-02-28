@@ -23,7 +23,7 @@
 | Calendar | Google Calendar API (FreeBusy + Events) |
 | Email | Resend + React Email |
 | File Storage | AWS/Vultr Storage |
-| Deployment | Vercel |
+| Deployment | Vultr (live at [qcal.online](https://qcal.online)) |
 
 ---
 
@@ -222,7 +222,7 @@ Built with React Email templates, sent via Resend:
 - **Accessibility:** WCAG 2.1 Level AA. All interactive elements keyboard-navigable with proper ARIA labels.
 - **Responsive:** Mobile-first design for booking pages; dashboard optimized for desktop.
 - **Error Handling:** Global error boundary, custom 404 pages, graceful token expiry handling.
-- **Deployment:** Vercel-ready with environment variable validation at startup.
+- **Deployment:** Hosted on Vultr, live at [https://qcal.online](https://qcal.online). Environment variable validation at startup.
 - **Security Headers:** CSP, X-Frame-Options, X-Content-Type-Options, Strict-Transport-Security, Referrer-Policy.
 
 ---

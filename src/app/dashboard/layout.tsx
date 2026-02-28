@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Header } from "@/components/dashboard/header";
+import { AutoSetupTimezone } from "@/components/dashboard/auto-setup-timezone";
 
 export default async function DashboardLayout({
   children,
@@ -14,8 +15,9 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  // If user has no timezone, auto-detect and set it before showing dashboard
   if (!user.timezone) {
-    redirect("/onboarding");
+    return <AutoSetupTimezone />;
   }
 
   return (
@@ -23,7 +25,7 @@ export default async function DashboardLayout({
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Header user={{ name: user.name, email: user.email }} />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main id="main-content" className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
     </div>
   );

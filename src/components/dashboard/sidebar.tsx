@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, Calendar, Settings } from "lucide-react";
+import { LayoutGrid, Calendar, CalendarDays, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -10,6 +10,11 @@ const navItems = [
     label: "Projects",
     href: "/dashboard",
     icon: LayoutGrid,
+  },
+  {
+    label: "Calendar",
+    href: "/dashboard/calendar",
+    icon: CalendarDays,
   },
   {
     label: "Bookings",
@@ -37,7 +42,7 @@ export function Sidebar() {
         </Link>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 px-3 py-2">
+      <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-1 px-3 py-2">
         {navItems.map((item) => {
           const isActive =
             item.href === "/dashboard"

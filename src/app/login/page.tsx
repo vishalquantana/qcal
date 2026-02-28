@@ -10,14 +10,20 @@ import { LoginButton } from "@/components/auth/login-button";
 import { getGoogleAuthUrl } from "@/lib/auth/google";
 import { getCurrentUser } from "@/lib/auth/session";
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ returnUrl?: string }>;
+}) {
   // If the user is already logged in, redirect them
   const user = await getCurrentUser();
+  const { returnUrl } = await searchParams;
+
   if (user) {
-    redirect(user.timezone ? "/dashboard" : "/onboarding");
+    redirect(returnUrl || "/dashboard");
   }
 
-  const googleAuthUrl = getGoogleAuthUrl();
+  const googleAuthUrl = getGoogleAuthUrl({ state: returnUrl });
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">

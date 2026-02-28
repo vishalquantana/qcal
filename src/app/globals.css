@@ -124,3 +124,10 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Focus-visible ring for keyboard navigation */
+@layer utilities {
+  .focus-ring {
+    @apply outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring;
+  }
+}

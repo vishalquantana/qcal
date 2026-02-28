@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 const SESSION_COOKIE_NAME = "__session";
 
 // Routes that don't require authentication
-const PUBLIC_PATHS = ["/", "/login", "/book", "/auth", "/api"];
+const PUBLIC_PATHS = ["/", "/login", "/book", "/auth", "/api", "/invite", "/privacy", "/terms"];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(

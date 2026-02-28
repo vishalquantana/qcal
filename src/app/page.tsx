@@ -152,9 +152,20 @@ export default function Home() {
       <footer className="border-t px-6 py-6">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
           <span className="text-sm text-zinc-500">qcal</span>
-          <span className="text-sm text-zinc-500">
-            Group scheduling made simple.
-          </span>
+          <div className="flex gap-4">
+            <Link
+              href="/privacy"
+              className="text-sm text-zinc-500 underline underline-offset-2"
+            >
+              Privacy
+            </Link>
+            <Link
+              href="/terms"
+              className="text-sm text-zinc-500 underline underline-offset-2"
+            >
+              Terms
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

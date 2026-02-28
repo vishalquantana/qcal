@@ -5,10 +5,14 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import {
   bookings,
+  projects,
   projectMembers,
   googleAccounts,
+  users,
 } from "@/lib/db/schema";
 import { getCalendarClient } from "@/lib/google/calendar";
+import { sendCancellationEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -105,15 +109,47 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             eventId: booking.googleEventId,
           });
         } catch (err) {
-          console.error("Calendar event deletion error:", err);
+          logger.error("Calendar event deletion failed", { bookingId: id, error: String(err) });
           // Continue even if calendar event deletion fails
         }
       }
     }
 
+    // Send cancellation emails (fire-and-forget)
+    const [project] = await db
+      .select({ name: projects.name, timezone: projects.timezone, ownerId: projects.ownerId })
+      .from(projects)
+      .where(eq(projects.id, booking.projectId))
+      .limit(1);
+
+    if (project) {
+      const emailData = {
+        clientName: booking.clientName,
+        clientEmail: booking.clientEmail,
+        projectName: project.name,
+        startTime: new Date(booking.startTime * 1000),
+        endTime: new Date(booking.endTime * 1000),
+        duration: booking.duration,
+        timezone: project.timezone,
+      };
+
+      // Notify client
+      sendCancellationEmail(booking.clientEmail, { ...emailData, isHost: false });
+
+      // Notify host
+      const [owner] = await db
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, project.ownerId))
+        .limit(1);
+      if (owner) {
+        sendCancellationEmail(owner.email, { ...emailData, isHost: true });
+      }
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Booking PATCH error:", error);
+    logger.error("Booking PATCH failed", { error: String(error) });
     return NextResponse.json(
       { error: "Failed to update booking" },
       { status: 500 },

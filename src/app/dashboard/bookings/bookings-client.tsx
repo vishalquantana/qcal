@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, Mail, User, XCircle, Loader2 } from "lucide-react";
+import { Calendar, Clock, Mail, XCircle, Loader2, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -160,23 +160,40 @@ export function BookingsClient({ bookings }: BookingsClientProps) {
                   </div>
                 </div>
 
-                {booking.status === "confirmed" && booking.startTime > now && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-red-500 hover:text-red-600"
-                    onClick={() => handleCancel(booking.id)}
-                    disabled={cancellingId === booking.id}
-                    aria-label="Cancel booking"
-                  >
-                    {cancellingId === booking.id ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      <XCircle className="size-4" />
-                    )}
-                    Cancel
-                  </Button>
-                )}
+                <div className="flex items-center gap-1">
+                  {booking.status === "confirmed" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      asChild
+                      aria-label="Download calendar file"
+                    >
+                      <a
+                        href={`/api/bookings/${booking.id}/ics`}
+                        download
+                      >
+                        <Download className="size-4" />
+                      </a>
+                    </Button>
+                  )}
+                  {booking.status === "confirmed" && booking.startTime > now && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-500 hover:text-red-600"
+                      onClick={() => handleCancel(booking.id)}
+                      disabled={cancellingId === booking.id}
+                      aria-label="Cancel booking"
+                    >
+                      {cancellingId === booking.id ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <XCircle className="size-4" />
+                      )}
+                      Cancel
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}

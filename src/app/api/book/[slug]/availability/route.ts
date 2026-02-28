@@ -6,6 +6,7 @@ import {
   projectMembers,
   googleAccounts,
   projectWorkingHours,
+  memberBlockingCalendars,
 } from "@/lib/db/schema";
 import { getCalendarClient, getFreeBusy } from "@/lib/google/calendar";
 import {
@@ -13,12 +14,20 @@ import {
   DEFAULT_WORKING_HOURS,
   type WorkingHoursConfig,
 } from "@/lib/availability";
+import { rateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { logger } from "@/lib/logger";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { slug } = await context.params;
+
+    // Rate limit: 30 availability checks per IP per minute
+    const ip = request.headers.get("x-forwarded-for") ?? "unknown";
+    const rl = rateLimit(`avail:${ip}`, 30, 60_000);
+    if (!rl.success) return rateLimitResponse();
+
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date"); // YYYY-MM-DD
     const durationStr = searchParams.get("duration");
@@ -68,18 +77,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Get all project members with their google accounts
+    // Get all project members
     const members = await db
       .select({
         memberId: projectMembers.id,
         googleAccountId: projectMembers.googleAccountId,
-        calendarId: googleAccounts.calendarId,
       })
       .from(projectMembers)
-      .innerJoin(
-        googleAccounts,
-        eq(projectMembers.googleAccountId, googleAccounts.id),
-      )
       .where(eq(projectMembers.projectId, project.id));
 
     if (members.length === 0) {
@@ -106,32 +110,70 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     // Compute the time range for FreeBusy query (full day in project timezone)
     const [year, month, day] = date.split("-").map(Number);
-    const dayStart = new Date(
-      Date.UTC(year, month - 1, day, 0, 0, 0),
-    );
-    const dayEnd = new Date(
-      Date.UTC(year, month - 1, day, 23, 59, 59),
-    );
+    const dayStart = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+    const dayEnd = new Date(Date.UTC(year, month - 1, day, 23, 59, 59));
 
-    // Query FreeBusy for all members' calendars
+    // Query FreeBusy for all members' blocking calendars
     const allBusySlots: { start: Date; end: Date }[] = [];
 
     for (const member of members) {
-      try {
-        const calendarClient = await getCalendarClient(member.googleAccountId);
-        const busySlots = await getFreeBusy(
-          calendarClient,
-          [member.calendarId],
-          dayStart,
-          dayEnd,
-        );
-        allBusySlots.push(...busySlots);
-      } catch (err) {
-        console.error(
-          `FreeBusy error for account ${member.googleAccountId}:`,
-          err,
-        );
-        // Continue with other members — one failure shouldn't block availability
+      // Get blocking calendars for this member
+      const blockingCals = await db
+        .select()
+        .from(memberBlockingCalendars)
+        .where(eq(memberBlockingCalendars.projectMemberId, member.memberId));
+
+      if (blockingCals.length > 0) {
+        // Group by google account
+        const byAccount = new Map<string, string[]>();
+        for (const bc of blockingCals) {
+          const existing = byAccount.get(bc.googleAccountId) ?? [];
+          existing.push(bc.calendarId);
+          byAccount.set(bc.googleAccountId, existing);
+        }
+
+        for (const [accountId, calendarIds] of byAccount) {
+          try {
+            const calendarClient = await getCalendarClient(accountId);
+            const busySlots = await getFreeBusy(
+              calendarClient,
+              calendarIds,
+              dayStart,
+              dayEnd,
+            );
+            allBusySlots.push(...busySlots);
+          } catch (err) {
+            logger.error("FreeBusy query failed", {
+              googleAccountId: accountId,
+              error: String(err),
+            });
+          }
+        }
+      } else {
+        // Fallback: use the member's insertion account + primary calendar
+        try {
+          const [account] = await db
+            .select()
+            .from(googleAccounts)
+            .where(eq(googleAccounts.id, member.googleAccountId))
+            .limit(1);
+
+          if (account) {
+            const calendarClient = await getCalendarClient(account.id);
+            const busySlots = await getFreeBusy(
+              calendarClient,
+              [account.calendarId],
+              dayStart,
+              dayEnd,
+            );
+            allBusySlots.push(...busySlots);
+          }
+        } catch (err) {
+          logger.error("FreeBusy query failed (fallback)", {
+            googleAccountId: member.googleAccountId,
+            error: String(err),
+          });
+        }
       }
     }
 
@@ -152,7 +194,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       })),
     });
   } catch (error) {
-    console.error("Availability error:", error);
+    logger.error("Availability fetch failed", { error: String(error) });
     return NextResponse.json(
       { error: "Failed to fetch availability" },
       { status: 500 },

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import {
   invites,
+  projects,
   projectMembers,
   googleAccounts,
 } from "@/lib/db/schema";
@@ -54,6 +55,13 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       )
       .limit(1);
 
+    // Look up project slug for redirect
+    const [project] = await db
+      .select({ slug: projects.slug })
+      .from(projects)
+      .where(eq(projects.id, invite.projectId))
+      .limit(1);
+
     if (existingMember) {
       // Mark invite as accepted anyway
       await db
@@ -61,7 +69,7 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         .set({ status: "accepted" })
         .where(eq(invites.id, invite.id));
 
-      return NextResponse.json({ success: true, projectId: invite.projectId });
+      return NextResponse.json({ success: true, projectId: invite.projectId, projectSlug: project?.slug });
     }
 
     // Get user's first google account
@@ -93,7 +101,7 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       .where(eq(invites.id, invite.id));
 
     return NextResponse.json(
-      { success: true, projectId: invite.projectId },
+      { success: true, projectId: invite.projectId, projectSlug: project?.slug },
       { status: 201 },
     );
   } catch (error) {

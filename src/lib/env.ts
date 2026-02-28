@@ -7,6 +7,7 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   TOKEN_ENCRYPTION_KEY: z.string().min(32, "TOKEN_ENCRYPTION_KEY must be at least 32 characters"),
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  SYNC_CRON_SECRET: z.string().optional(),
 });
 
 export function validateEnv() {

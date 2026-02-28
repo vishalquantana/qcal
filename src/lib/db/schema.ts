@@ -12,6 +12,7 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   googleId: text("google_id").notNull().unique(),
   timezone: text("timezone"),
+  syncEnabled: integer("sync_enabled").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -37,6 +38,7 @@ export const googleAccounts = sqliteTable("google_accounts", {
   refreshToken: text("refresh_token").notNull(),
   tokenExpiresAt: integer("token_expires_at").notNull(),
   calendarId: text("calendar_id").notNull().default("primary"),
+  isPrimary: integer("is_primary").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -262,3 +264,94 @@ export const invitesRelations = relations(invites, ({ one }) => ({
     references: [projects.id],
   }),
 }));
+
+// ---------------------------------------------------------------------------
+// memberBlockingCalendars
+// ---------------------------------------------------------------------------
+export const memberBlockingCalendars = sqliteTable(
+  "member_blocking_calendars",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    projectMemberId: text("project_member_id")
+      .notNull()
+      .references(() => projectMembers.id),
+    googleAccountId: text("google_account_id")
+      .notNull()
+      .references(() => googleAccounts.id),
+    calendarId: text("calendar_id").notNull().default("primary"),
+  },
+);
+
+export const memberBlockingCalendarsRelations = relations(
+  memberBlockingCalendars,
+  ({ one }) => ({
+    projectMember: one(projectMembers, {
+      fields: [memberBlockingCalendars.projectMemberId],
+      references: [projectMembers.id],
+    }),
+    googleAccount: one(googleAccounts, {
+      fields: [memberBlockingCalendars.googleAccountId],
+      references: [googleAccounts.id],
+    }),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// syncedEvents
+// ---------------------------------------------------------------------------
+export const syncedEvents = sqliteTable("synced_events", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  sourceGoogleAccountId: text("source_google_account_id")
+    .notNull()
+    .references(() => googleAccounts.id),
+  sourceCalendarId: text("source_calendar_id").notNull(),
+  sourceEventId: text("source_event_id").notNull(),
+  targetGoogleAccountId: text("target_google_account_id")
+    .notNull()
+    .references(() => googleAccounts.id),
+  targetCalendarId: text("target_calendar_id").notNull(),
+  targetEventId: text("target_event_id").notNull(),
+  sourceUpdated: text("source_updated"),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const syncedEventsRelations = relations(syncedEvents, ({ one }) => ({
+  user: one(users, {
+    fields: [syncedEvents.userId],
+    references: [users.id],
+  }),
+  sourceGoogleAccount: one(googleAccounts, {
+    fields: [syncedEvents.sourceGoogleAccountId],
+    references: [googleAccounts.id],
+  }),
+  targetGoogleAccount: one(googleAccounts, {
+    fields: [syncedEvents.targetGoogleAccountId],
+    references: [googleAccounts.id],
+  }),
+}));
+
+// ---------------------------------------------------------------------------
+// syncCursors
+// ---------------------------------------------------------------------------
+export const syncCursors = sqliteTable("sync_cursors", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  googleAccountId: text("google_account_id")
+    .notNull()
+    .unique()
+    .references(() => googleAccounts.id),
+  syncToken: text("sync_token").notNull(),
+  lastSyncAt: integer("last_sync_at", { mode: "timestamp" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

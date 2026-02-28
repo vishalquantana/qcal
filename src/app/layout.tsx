@@ -17,6 +17,19 @@ export const metadata: Metadata = {
   title: "qcal — Group Scheduling Made Simple",
   description:
     "Create branded booking pages, share your availability, and let clients book meetings with your team.",
+  openGraph: {
+    title: "qcal — Group Scheduling Made Simple",
+    description:
+      "Create branded booking pages, share your availability, and let clients book meetings with your team.",
+    siteName: "qcal",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "qcal — Group Scheduling Made Simple",
+    description:
+      "Create branded booking pages, share your availability, and let clients book meetings with your team.",
+  },
 };
 
 export default function RootLayout({
@@ -25,10 +38,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        suppressHydrationWarning
       >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-zinc-900 focus:px-4 focus:py-2 focus:text-white focus:outline-none"
+        >
+          Skip to content
+        </a>
         {children}
         <Toaster />
       </body>

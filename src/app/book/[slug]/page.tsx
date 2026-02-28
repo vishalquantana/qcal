@@ -21,9 +21,23 @@ export async function generateMetadata({ params }: PageProps) {
 
   if (!project) return { title: "Not Found" };
 
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://qcal.app";
+
   return {
     title: `Book a meeting — ${project.name}`,
     description: `Schedule a meeting with ${project.name} via qcal.`,
+    openGraph: {
+      title: `Book a meeting — ${project.name}`,
+      description: `Schedule a meeting with ${project.name} via qcal.`,
+      url: `${appUrl}/book/${slug}`,
+      siteName: "qcal",
+      type: "website",
+    },
+    twitter: {
+      card: "summary",
+      title: `Book a meeting — ${project.name}`,
+      description: `Schedule a meeting with ${project.name} via qcal.`,
+    },
   };
 }
 
